@@ -1,0 +1,137 @@
+/* Pentago Helper: only what's particular to this app.
+   The frame, controls, pieces and the turn line come from Playset (playset.css). */
+
+/* ---------- board ---------- */
+
+/* Four 3 × 3 blocks, a little apart, so each reads as something that turns. */
+.board {
+  --square: 46px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, auto);
+  justify-content: center;
+  margin: 0 auto;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  width: fit-content;
+}
+
+.block {
+  --ps-ring-gap: var(--ps-wood);
+  background: var(--ps-wood);
+  border: 1px solid var(--ps-wood-edge);
+  border-radius: var(--ps-radius-lg);
+  box-shadow: var(--ps-shadow-sm);
+  display: grid;
+  grid-template-columns: repeat(3, var(--square));
+  padding: 4px;
+  transition: box-shadow var(--ps-ease);
+}
+
+/* The block the AI suggests twisting. */
+.block.suggested {
+  box-shadow: 0 0 0 2px var(--ps-surface), 0 0 0 4px var(--ps-accent);
+}
+
+.square {
+  align-items: center;
+  border-radius: 50%;
+  display: flex;
+  height: var(--square);
+  justify-content: center;
+  width: var(--square);
+}
+
+.square > .ps-dot {
+  --ps-dot-size: calc(var(--square) - 12px);
+  transition: background-color var(--ps-ease), box-shadow var(--ps-ease), opacity var(--ps-ease);
+}
+
+/* An empty hollow in the wood. */
+.square > .ps-dot.empty {
+  background: transparent;
+  box-shadow: inset 0 2px 3px rgb(74 58 34 / 0.25);
+}
+
+.square:not(:disabled):hover > .ps-dot.empty {
+  background: rgb(74 58 34 / 0.08);
+}
+
+.square:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+/* A marble just put down, waiting for its twist: lifted a little. */
+.square.pending > .ps-dot {
+  box-shadow: 0 4px 8px rgb(0 0 0 / 0.25);
+  transform: translateY(-2px);
+}
+
+.board.editing .block {
+  outline: 2px dashed var(--ps-accent);
+  outline-offset: 2px;
+}
+
+.square.dim > .ps-dot {
+  opacity: 0.45;
+}
+
+/* ---------- twists ---------- */
+
+/* Two arrows for each block, laid out like the blocks. */
+.twists {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, 1fr);
+  margin: var(--ps-space-3) auto 0;
+  width: calc(6 * var(--square, 46px) + 24px);
+}
+
+.twist-pair {
+  display: flex;
+  gap: var(--ps-space-2);
+  justify-content: center;
+}
+
+.twist svg {
+  fill: none;
+  height: 20px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+  width: 20px;
+}
+
+.twist.ccw svg {
+  transform: scaleX(-1);
+}
+
+/* Before a marble is down the twists wait, but the suggested one still shows. */
+.twists.waiting .twist.is-suggested:disabled {
+  opacity: 1;
+}
+
+/* ---------- help ---------- */
+
+.hint {
+  margin: var(--ps-space-4) 6px 0;
+  min-height: 4.2em;
+  text-align: center;
+}
+
+/* ---------- tools ---------- */
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-2);
+  justify-content: center;
+  margin-top: var(--ps-space-4);
+}
+
+@media (min-width: 960px) {
+  .ps-pane > .tools { margin-top: 0; }
+}
