@@ -67,7 +67,6 @@
 
   const symbolOf = (player) => SYMBOLS[player];
   const other = (player) => (player === 1 ? 2 : 1);
-  const otherSymbol = (s) => (s === "b" ? "w" : "b");
 
   function initialState() {
     return { b: ".".repeat(SIZE), w: "" };
@@ -195,12 +194,10 @@
     return "even";
   }
 
-  const sameMove = (a, b) => !!a && !!b && a.i === b.i && a.q === b.q && a.d === b.d;
-
   const api = {
     N, SIZE, WIN, NAMES, BLOCK_NAMES, LINES, TWIST, initialState, isFull, isOver, blockOf, twist, fivesOf,
     hasFive, makesFive, resultOf, place, getMoves, isLegal, getNextState, playerToMove, stateFor, normalize,
-    promise, getStateScore, outcome, sameMove, symbolOf, other, otherSymbol,
+    promise, getStateScore, outcome, symbolOf, other,
   };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Pentago = api;

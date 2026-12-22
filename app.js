@@ -31,6 +31,26 @@ const current = (minnie) => {
 
 const shown = (minnie) => (editing ? { state: P.stateFor(editing.b), player: editing.player } : current(minnie));
 
+/* ---------- the keyboard's place ---------- */
+
+// A square can't hold the keyboard's focus while it's disabled (once played, or on MinnieMax's
+// turn), so the last one used with the keyboard is remembered, and gets the focus back.
+let keyboardAt = null;
+boardEl.addEventListener("keydown", (e) => { keyboardAt = e.target; });
+document.addEventListener("focusin", (e) => { if (keyboardAt) keyboardAt = boardEl.contains(e.target) ? e.target : null; });
+document.addEventListener("pointerdown", () => { keyboardAt = null; });
+
+/** If the focus was lost from the board, give it to the nearest square that can take it. */
+function keepKeyboardPlace(els, cols) {
+  const at = els.indexOf(keyboardAt);
+  const now = document.activeElement;
+  if (at < 0 || (now && now !== document.body && !now.disabled)) return;
+  const far = (i) => Math.hypot(Math.floor(i / cols) - Math.floor(at / cols), (i % cols) - (at % cols));
+  let to = -1;
+  els.forEach((el, i) => { if (!el.disabled && el.tabIndex >= 0 && (to < 0 || far(i) < far(to))) to = i; });
+  if (to >= 0) els[to].focus({ preventScroll: true });
+}
+
 /* ---------- drawing ---------- */
 
 function build() {
@@ -45,7 +65,6 @@ function build() {
       el.type = "button";
       el.className = "ps-plain square";
       el.dataset.i = i;
-      el.setAttribute("role", "gridcell");
       el.innerHTML = '<span class="ps-dot"></span>';
       block.appendChild(el);
       squares[i] = el;
@@ -152,6 +171,7 @@ function render(minnie) {
   turnEl.disabled = aiTurn;
   editEl.classList.toggle("ps-btn--primary", !!editing);
   clearEl.hidden = !editing;
+  keepKeyboardPlace(squares, P.N);
 }
 
 function hintText(player, over, best, playing, aiTurn) {
@@ -175,7 +195,7 @@ function hintText(player, over, best, playing, aiTurn) {
   if (m.q === -1) return `${me} wins by putting a marble on the ringed square.`;
   if (kind === "win") return mine === 1 ? `${me} wins: the ringed square, then ${twistText(m)}.` : `Best move: the ringed square, then ${twistText(m)}. ${me} can force a win in ${mine} moves.`;
   if (kind === "lose") return `${them} can force a win from here. The ringed move holds out longest: the ringed square, then ${twistText(m)}.`;
-  return `Best move, looking ${best.depth} moves ahead: the ringed square, then ${twistText(m)}.`;
+  return `Best move, looking ${best.depth === 1 ? "1 move" : `${best.depth} moves`} ahead: the ringed square, then ${twistText(m)}.`;
 }
 
 /* ---------- thinking ---------- */
@@ -247,11 +267,10 @@ function startEditing(minnie) {
 /** Keep the edited board as a new step, so Undo brings back the old one. */
 function stopEditing(minnie) {
   const { b, player } = editing;
-  const { state, player: was } = current(minnie);
+  const { state } = current(minnie);
   editing = null;
   if (b !== state.b) minnie.pushState(P.stateFor(b), player);
-  else if (player !== was) minnie.replaceState(state, player);
-  else think(minnie); // nothing changed: just show the advice again
+  else minnie.replaceState(state, player); // maybe a new turn; either way the game carries on
 }
 
 /** Arrow keys move around the board, over taken squares. */
@@ -273,7 +292,8 @@ new MinnieMax({
   getMoves: ({ state, player }) => P.getMoves(state, player),
   getNextState: ({ state, player, move }) => P.getNextState(state, player, move),
   getStateScore: ({ state, player, movesRemaining }) => P.getStateScore(state, player, movesRemaining),
-  isGameOver: ({ state }) => P.isOver(state),
+  // While the board is being edited the game waits, so MinnieMax doesn't move and drop the edit.
+  isGameOver: ({ state }) => !!editing || P.isOver(state),
   getStateKey: ({ state, player }) => state.b + player,
   isValidState: ({ state }) => !!state && P.normalize(state).b === state.b,
   onChange: ({ minnie }) => {
