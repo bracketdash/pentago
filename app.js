@@ -226,7 +226,7 @@ function animate(minnie) {
   if (!mine) {
     // Where the marble is now: the twist may have carried it along.
     const at = move.q < 0 ? move.i : P.TWIST[move.q][move.d].indexOf(move.i);
-    run(squares[at].firstChild, [{ transform: "scale(1.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: LAND - 60, easing: "ease-in" });
+    run(squares[at].firstChild, [{ transform: "scale(1.5)", opacity: 0 }, { transform: "none" }], { duration: LAND - 60, easing: "ease-in" });
   }
   if (move.q < 0) return; // a marble that wins on its own: no twist
   const turn = (deg, scale) => ({ transform: `rotate(${deg * move.d}deg) scale(${scale})`, zIndex: 1 });
