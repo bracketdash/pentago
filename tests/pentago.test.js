@@ -195,6 +195,8 @@ function randomPositions(count, seed, minPlies, maxPlies) {
         if (!moves.length) break;
         const m = moves[Math.floor(Math.random() * moves.length)], next = G.getNextState(state, player, m);
         history.push(next);
+        const between = G.moveBetween(history[history.length - 2], next);
+        if (!between || G.getNextState(state, player, between).state.b !== next.state.b) wrong++;
         const last = G.lastMove(history);
         all++;
         const b = m.q < 0 ? m.i : G.twist(".".repeat(m.i) + "x" + ".".repeat(35 - m.i), m.q, m.d).indexOf("x");
@@ -206,6 +208,7 @@ function randomPositions(count, seed, minPlies, maxPlies) {
     eq("the last move is found in random games", wrong, 0);
     check("nearly always, as two moves seldom make the same board", found > all * 0.8, { found, all });
     const start = { state: G.initialState(), player: 1 };
+    eq("handing over the turn is no move", G.moveBetween(start, { ...start, player: 2 }), null);
     eq("no last move in a new game", G.lastMove([start]), { at: -1, q: -1 });
     eq("or when nothing changed", G.lastMove([start, start]), { at: -1, q: -1 });
   }

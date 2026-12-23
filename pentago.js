@@ -219,10 +219,16 @@
     return { at: marbles.size === 1 ? [...marbles][0] : -1, q: twists.size === 1 ? [...twists][0] : -1 };
   }
 
+  /** The move MinnieMax made to get from one step to the next: it picks from getMoves, which lists each board once. */
+  function moveBetween(before, now) {
+    const state = normalize(before.state);
+    return getMoves(state, before.player).find((move) => getNextState(state, before.player, move).state.b === now.state.b) || null;
+  }
+
   const api = {
     N, SIZE, WIN, NAMES, BLOCK_NAMES, LINES, TWIST, initialState, isFull, isOver, blockOf, twist, fivesOf,
     hasFive, makesFive, resultOf, place, getMoves, isLegal, getNextState, playerToMove, stateFor, normalize,
-    promise, getStateScore, outcome, symbolOf, other, lastMove,
+    promise, getStateScore, outcome, symbolOf, other, lastMove, moveBetween,
   };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Pentago = api;
