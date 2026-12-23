@@ -15,7 +15,6 @@ const editEl = document.getElementById("edit");
 const clearEl = document.getElementById("clear");
 
 let scores = null;    // every move with its score, best first, for the position shown
-let editing = null;   // { b, player, top, length } while the board is being edited
 let pending = -1;     // the square a marble has just gone on, waiting for its twist
 let pendingAt = null; // the step it went on in
 let squares = [];
@@ -29,27 +28,12 @@ const current = (minnie) => {
   return { state: P.normalize(state), player: player === 2 ? 2 : 1 };
 };
 
-const shown = (minnie) => (editing ? { state: P.stateFor(editing.b), player: editing.player } : current(minnie));
+const shown = (minnie) => (minnie.editing ? { state: P.stateFor(minnie.editing.state.b), player: minnie.editing.player } : current(minnie));
 
-/* ---------- the keyboard's place ---------- */
+/* ---------- the keyboard ---------- */
 
-// A square can't hold the keyboard's focus while it's disabled (once played, or on MinnieMax's
-// turn), so the last one used with the keyboard is remembered, and gets the focus back.
-let keyboardAt = null;
-boardEl.addEventListener("keydown", (e) => { keyboardAt = e.target; });
-document.addEventListener("focusin", (e) => { if (keyboardAt) keyboardAt = boardEl.contains(e.target) ? e.target : null; });
-document.addEventListener("pointerdown", () => { keyboardAt = null; });
-
-/** If the focus was lost from the board, give it to the nearest square that can take it. */
-function keepKeyboardPlace(els, cols) {
-  const at = els.indexOf(keyboardAt);
-  const now = document.activeElement;
-  if (at < 0 || (now && now !== document.body && !now.disabled)) return;
-  const far = (i) => Math.hypot(Math.floor(i / cols) - Math.floor(at / cols), (i % cols) - (at % cols));
-  let to = -1;
-  els.forEach((el, i) => { if (!el.disabled && el.tabIndex >= 0 && (to < 0 || far(i) < far(to))) to = i; });
-  if (to >= 0) els[to].focus({ preventScroll: true });
-}
+// Arrow keys go to the next place that can be used, and the keyboard keeps its place when one turns off.
+const keys = Playset.grid.keys(boardEl, { cells: () => squares, cols: P.N });
 
 /* ---------- drawing ---------- */
 
@@ -93,20 +77,13 @@ function build() {
 
 const twistText = (move) => `twist the ${P.BLOCK_NAMES[move.q]} block ${WAY[move.d]}`;
 
-/** What the best move's score means for the player making it, and how soon. */
-function verdict(entry) {
-  const kind = P.outcome(entry.score);
-  const plies = kind === "even" ? 0 : entry.depth - (Math.abs(entry.score) - P.WIN);
-  return { kind, plies };
-}
-
 /**
  * The move to show: the best one, or once a marble is down, the best twist for it.
  * The scores list each board a move can lead to once, so a marble's twists are found by the
  * board they make: the same board may be listed under another square.
  */
 function suggestion(minnie) {
-  if (!scores || !scores.length) return null;
+  if (!scores) return null;
   if (pending < 0) return scores[0];
   const { state, player } = current(minnie);
   const byBoard = new Map(scores.map((entry) => [P.getNextState(state, player, entry.move).state.b, entry]));
@@ -126,8 +103,8 @@ function render(minnie) {
   const s = P.symbolOf(player);
   const over = P.isOver(state);
   const won = new Set(state.w && state.w !== "draw" ? [].concat(...P.fivesOf(state.b, state.w)) : []);
-  const aiTurn = !editing && minnie.isAiTurn(); // MinnieMax is choosing its own move
-  const best = !editing && !over ? suggestion(minnie) : null;
+  const aiTurn = minnie.isAiTurn(); // MinnieMax is choosing its own move
+  const best = !minnie.editing && !over ? suggestion(minnie) : null;
   const move = best && best.move;
 
   squares.forEach((el, i) => {
@@ -140,10 +117,10 @@ function render(minnie) {
     el.classList.toggle("pending", i === pending);
     el.classList.toggle("dim", over && won.size > 0 && !won.has(i));
     const open = !over && state.b[i] === ".";
-    el.disabled = !editing && (aiTurn || !(open || i === pending));
+    el.disabled = !minnie.editing && (aiTurn || !(open || i === pending));
     const r = Math.floor(i / P.N) + 1, c = (i % P.N) + 1;
     let label = `Row ${r}, column ${c}: ` + (marble === "." ? "empty" : P.NAMES[marble]);
-    if (editing) label += ", tap to change";
+    if (minnie.editing) label += ", tap to change";
     else if (i === pending) label += ", tap to take it back";
     else if (ghost) label += ", best move";
     el.setAttribute("aria-label", label);
@@ -152,30 +129,30 @@ function render(minnie) {
   blocks.forEach((el, q) => el.classList.toggle("suggested", q === twistBlock));
   twistButtons.forEach((el) => {
     const q = Number(el.dataset.q), d = Number(el.dataset.d);
-    el.disabled = !!editing || over || aiTurn || pending < 0;
+    el.disabled = !!minnie.editing || over || aiTurn || pending < 0;
     el.classList.toggle("is-suggested", !!move && move.q === q && move.d === d && (pending < 0 || move.i === pending));
   });
   twistsEl.classList.toggle("waiting", pending < 0);
 
   boardEl.classList.toggle("over", over);
-  boardEl.classList.toggle("editing", !!editing);
+  boardEl.classList.toggle("editing", !!minnie.editing);
   statusEl.classList.toggle("is-over", over);
   if (state.w === "draw") statusEl.textContent = "It's a draw.";
   else if (state.w) statusEl.textContent = `${P.NAMES[state.w]} wins!`;
   else statusEl.innerHTML = `<span class="ps-dot ${COLOR_CLASS[s]}"></span>${P.NAMES[s]} to move`;
 
-  hintEl.textContent = hintText(player, over, best, !minnie.shouldShowBestMove(), aiTurn);
+  hintEl.textContent = hintText(minnie, player, over, best, !minnie.shouldShowBestMove(), aiTurn);
   turnEl.textContent = P.NAMES[P.symbolOf(P.other(player))] + "'s turn instead";
-  editEl.textContent = editing ? "Done" : "Edit board";
+  editEl.textContent = minnie.editing ? "Done" : "Edit board";
   editEl.disabled = aiTurn;
   turnEl.disabled = aiTurn;
-  editEl.classList.toggle("ps-btn--primary", !!editing);
-  clearEl.hidden = !editing;
-  keepKeyboardPlace(squares, P.N);
+  editEl.classList.toggle("ps-btn--primary", !!minnie.editing);
+  clearEl.hidden = !minnie.editing;
+  keys.keep();
 }
 
-function hintText(player, over, best, playing, aiTurn) {
-  if (editing) return "Tap a square to change it: empty, black, white. Tap Done when the board matches yours.";
+function hintText(minnie, player, over, best, playing, aiTurn) {
+  if (minnie.editing) return "Tap a square to change it: empty, black, white. Tap Done when the board matches yours.";
   if (over) return "Undo a move, edit the board or start a new game.";
   if (aiTurn) return `MinnieMax is choosing ${P.NAMES[P.symbolOf(player)]}'s move…`;
   if (playing) return pending >= 0 ? "Now twist a block with one of the arrows. Tap the marble again to take it back." : "Your move: tap a square for your marble.";
@@ -183,18 +160,18 @@ function hintText(player, over, best, playing, aiTurn) {
   if (!best) return "";
   const me = P.NAMES[P.symbolOf(player)];
   const them = P.NAMES[P.symbolOf(P.other(player))];
-  const { kind, plies } = verdict(best);
-  const mine = Math.ceil(plies / 2);
+  const { outcome, moves } = MinnieMax.readScore(best, P.WIN);
+  const mine = Math.ceil(moves / 2);
   const m = best.move;
   if (pending >= 0) {
     const tail = " Tap the marble again to take it back.";
-    if (kind === "win") return `Now ${twistText(m)} (ringed): ${me} can force a win.` + tail;
-    if (kind === "lose") return `Now twist a block. ${them} can force a win after any twist here; the ringed one holds out longest.` + tail;
+    if (outcome === "win") return `Now ${twistText(m)} (ringed): ${me} can force a win.` + tail;
+    if (outcome === "lose") return `Now twist a block. ${them} can force a win after any twist here; the ringed one holds out longest.` + tail;
     return `Now twist a block. The best twist for this marble: ${twistText(m)} (ringed).` + tail;
   }
   if (m.q === -1) return `${me} wins by putting a marble on the ringed square.`;
-  if (kind === "win") return mine === 1 ? `${me} wins: the ringed square, then ${twistText(m)}.` : `Best move: the ringed square, then ${twistText(m)}. ${me} can force a win in ${mine} moves.`;
-  if (kind === "lose") return `${them} can force a win from here. The ringed move holds out longest: the ringed square, then ${twistText(m)}.`;
+  if (outcome === "win") return mine === 1 ? `${me} wins: the ringed square, then ${twistText(m)}.` : `Best move: the ringed square, then ${twistText(m)}. ${me} can force a win in ${mine} moves.`;
+  if (outcome === "lose") return `${them} can force a win from here. The ringed move holds out longest: the ringed square, then ${twistText(m)}.`;
   return `Best move, looking ${best.depth === 1 ? "1 move" : `${best.depth} moves`} ahead: the ringed square, then ${twistText(m)}.`;
 }
 
@@ -203,12 +180,9 @@ function hintText(player, over, best, playing, aiTurn) {
 function think(minnie) {
   scores = null;
   render(minnie);
-  if (editing || !minnie.shouldShowBestMove()) return; // "Highlight best move" is off, or MinnieMax is to move
-  const { state, player } = current(minnie);
-  if (P.isOver(state)) return;
-  minnie.getScoredMoves(state, player).then((scored) => {
-    if (!scored || editing || !minnie.shouldShowBestMove()) return; // the board changed while it was waiting to think
-    scores = scored;
+  minnie.getSuggestions().then((moves) => {
+    if (!moves) return; // nothing to show, or the board has changed since
+    scores = moves;
     render(minnie);
   });
 }
@@ -217,7 +191,7 @@ function think(minnie) {
 
 function play(minnie, move) {
   const { state, player } = current(minnie);
-  if (editing || minnie.isAiTurn() || !P.isLegal(state, player, move)) return false;
+  if (minnie.editing || minnie.isAiTurn() || !P.isLegal(state, player, move)) return false;
   pending = -1;
   const next = P.getNextState(state, player, move);
   minnie.pushState(next.state, next.player); // onChange thinks about the new board
@@ -225,8 +199,8 @@ function play(minnie, move) {
 }
 
 function tapSquare(minnie, i) {
-  if (editing) {
-    editing.b = P.place(editing.b, i, NEXT_MARBLE[editing.b[i]]);
+  if (minnie.editing) {
+    minnie.editing.state.b = P.place(minnie.editing.state.b, i, NEXT_MARBLE[minnie.editing.state.b[i]]);
     return render(minnie);
   }
   const { state, player } = current(minnie);
@@ -249,38 +223,17 @@ function tapTwist(minnie, el) {
 /** Hand the turn to the other player without moving anything. */
 function switchTurn(minnie) {
   pending = -1;
-  if (editing) {
-    editing.player = P.other(editing.player);
-    return render(minnie);
-  }
-  const { state, player } = current(minnie);
-  minnie.replaceState(state, P.other(player));
+  minnie.switchTurn();
 }
 
 function startEditing(minnie) {
-  const { state, player } = current(minnie);
   pending = -1;
-  editing = { b: state.b, player, top: minnie.getState(), length: minnie.history.length };
-  think(minnie);
+  minnie.startEditing();
 }
 
 /** Keep the edited board as a new step, so Undo brings back the old one. */
 function stopEditing(minnie) {
-  const { b, player } = editing;
-  const { state } = current(minnie);
-  editing = null;
-  if (b !== state.b) minnie.pushState(P.stateFor(b), player);
-  else minnie.replaceState(state, player); // maybe a new turn; either way the game carries on
-}
-
-/** Arrow keys move around the board, over taken squares. */
-function moveFocus(e) {
-  const i = squares.indexOf(e.target);
-  if (i < 0) return;
-  const to = Playset.grid.arrow(i, e.key, P.N, P.N, { skip: (j) => squares[j].disabled });
-  if (to < 0) return;
-  e.preventDefault();
-  if (to !== i) squares[to].focus();
+  minnie.stopEditing(shown(minnie).state);
 }
 
 build();
@@ -292,13 +245,10 @@ new MinnieMax({
   getMoves: ({ state, player }) => P.getMoves(state, player),
   getNextState: ({ state, player, move }) => P.getNextState(state, player, move),
   getStateScore: ({ state, player, movesRemaining }) => P.getStateScore(state, player, movesRemaining),
-  // While the board is being edited the game waits, so MinnieMax doesn't move and drop the edit.
-  isGameOver: ({ state }) => !!editing || P.isOver(state),
+  isGameOver: ({ state }) => P.isOver(state),
   getStateKey: ({ state, player }) => state.b + player,
   isValidState: ({ state }) => !!state && P.normalize(state).b === state.b,
   onChange: ({ minnie }) => {
-    // Undo and New Game drop an unfinished edit; changing how far to think keeps it.
-    if (editing && (minnie.history.length !== editing.length || minnie.getState() !== editing.top)) editing = null;
     // A new step (a move, Undo, New Game) takes back a marble waiting for its twist. Ticking
     // Highlight best move or changing a row keeps it, unless MinnieMax now plays this side.
     if (minnie.getState() !== pendingAt || minnie.isAiTurn()) pending = -1;
@@ -309,22 +259,21 @@ new MinnieMax({
       const square = e.target.closest(".square");
       if (square) tapSquare(minnie, Number(square.dataset.i));
     });
-    boardEl.addEventListener("keydown", moveFocus);
     twistsEl.addEventListener("click", (e) => {
       const el = e.target.closest(".twist");
       if (el && !el.disabled) tapTwist(minnie, el);
     });
     turnEl.addEventListener("click", () => switchTurn(minnie));
-    editEl.addEventListener("click", () => (editing ? stopEditing(minnie) : startEditing(minnie)));
+    editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : startEditing(minnie)));
     clearEl.addEventListener("click", () => {
-      if (!editing) return;
-      editing.b = P.initialState().b;
+      if (!minnie.editing) return;
+      minnie.editing.state.b = P.initialState().b;
       render(minnie);
     });
     window.PentagoApp = {
       minnie, play,
       get scores() { return scores; },
-      get editing() { return !!editing; },
+      get editing() { return !!minnie.editing; },
       get pending() { return pending; },
     };
   },
