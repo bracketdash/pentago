@@ -189,7 +189,15 @@ function hintText(minnie, player, over, best, playing, aiTurn) {
 
 /* ---------- showing a move happen ---------- */
 
+/** How many times normal speed to play: the switch in the header (speed.js, shared by all the apps). */
+const rate = () => window.AnimationSpeed?.rate() ?? 1;
 let moving = []; // the animations running now
+
+/** Stop what's playing: the board is up to date already, so it's just drawn as it is. */
+function stopMoving() {
+  moving.forEach((a) => a.cancel());
+  moving = [];
+}
 
 /**
  * Show the last move happening: the marble lands (yours is down already), then the block turns.
@@ -199,26 +207,31 @@ let moving = []; // the animations running now
 function animate(minnie) {
   const { history } = minnie;
   const now = history[history.length - 1], before = history[history.length - 2];
+  minnie.minMoveTime = 800 / rate(); // MinnieMax's next move waits for this one to play out
   if (now === seen) return; // only a setting changed
   const isNew = !!before && before === seen;
   const mine = played;
   seen = now;
   played = null;
-  moving.forEach((a) => a.cancel());
-  moving = [];
+  stopMoving();
   if (!isNew || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const move = mine || P.moveBetween(before, now);
   if (!move) return; // the board was edited, or the turn handed over
+  const run = (el, frames, options) => {
+    const a = el.animate(frames, options);
+    a.playbackRate = rate();
+    moving.push(a);
+  };
   const LAND = mine ? 0 : 260, TURN = 480;
   if (!mine) {
     // Where the marble is now: the twist may have carried it along.
     const at = move.q < 0 ? move.i : P.TWIST[move.q][move.d].indexOf(move.i);
-    moving.push(squares[at].firstChild.animate([{ transform: "scale(1.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: LAND - 60, easing: "ease-in" }));
+    run(squares[at].firstChild, [{ transform: "scale(1.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: LAND - 60, easing: "ease-in" });
   }
   if (move.q < 0) return; // a marble that wins on its own: no twist
   const turn = (deg, scale) => ({ transform: `rotate(${deg * move.d}deg) scale(${scale})`, zIndex: 1 });
   // A little smaller halfway, so the corners clear the blocks beside it.
-  moving.push(blocks[move.q].animate([turn(-90, 1), turn(-45, 0.9), turn(0, 1)], { delay: LAND, duration: TURN, easing: "ease-in-out", fill: "backwards" }));
+  run(blocks[move.q], [turn(-90, 1), turn(-45, 0.9), turn(0, 1)], { delay: LAND, duration: TURN, easing: "ease-in-out", fill: "backwards" });
 }
 
 /* ---------- thinking ---------- */
@@ -288,7 +301,6 @@ build();
 new MinnieMax({
   el: document.querySelector(".minniemax"),
   localStorageKey: STORAGE_KEY,
-  minMoveTime: 800, // long enough for the last move to finish playing out on the board
   initialState: P.initialState(),
   getMoves: ({ state, player }) => P.getMoves(state, player),
   getNextState: ({ state, player, move }) => P.getNextState(state, player, move),
@@ -314,6 +326,7 @@ new MinnieMax({
     });
     undoEl.addEventListener("click", () => minnie.undo());
     turnEl.addEventListener("click", () => switchTurn(minnie));
+    editEl.addEventListener("click", stopMoving);
     editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : startEditing(minnie)));
     clearEl.addEventListener("click", () => {
       if (!minnie.editing) return;
