@@ -1,9 +1,9 @@
 # Pentago Helper
 
 1. Go here: https://bracketdash.github.io/pentago/
-2. Play the game as normal: tap a square for your marble, then one of the arrows under the board to twist that block a quarter turn. The arrows sit in the same corners as the blocks they turn. Tap the marble again to take it back before you twist. Black goes first. The line above the board says whose turn it is, and who won.
+2. Play the game as normal: tap a square for your marble, then one of the arrows under the board to twist that block a quarter turn. The arrows sit in the same corners as the blocks they turn. Tap the marble again to take it back before you twist. Black goes first. The line above the board says whose turn it is, and who won. The last marble played has a small mark, and the block it twisted a yellow edge.
 3. See the best next move: the square is ringed with a faint marble in it, and so are the block to twist and its arrow, with a forced win (and how soon) when MinnieMax can see one. Once your marble is down, the ringed arrow is the best twist for where you put it.
-4. To match a game already in progress, tap Edit board, then tap squares to change them: empty, black, white. Tap Done when the board matches yours. Switch whose turn it is at any time and undo moves.
+4. To match a game already in progress, tap Edit board, then tap squares to change them: empty, black, white. Tap Done when the board matches yours. Switch whose turn it is at any time and undo moves (on a phone, with the arrow beside whose turn it is).
 5. Or play against MinnieMax: the control bar has a row for each player: P1 for Black (who moves first) and P2 for White. Choose Low, Mid or High in one row and MinnieMax plays that side by itself, thinking that hard; Manual, the default, is you. *Highlight best move*, under the rows, shows you the best move on your turns; untick it to play on your own. Choose an effort in both rows to watch MinnieMax play itself.
 
 ## How it works
@@ -16,4 +16,4 @@ The suggestions come from [MinnieMax](https://github.com/bracketdash/minnie-max)
 
 [MinnieMax](https://bracketdash.github.io/minnie-max/) does the thinking and draws the control bar, and [Playset](https://bracketdash.github.io/playset/) draws the page: its stylesheet, the help window and the light / dark / system switch. Playset's utils plugin moves between squares with the arrow keys and finds every five in a row. All of it loads from jsDelivr, so the folder is just the page, `app.js` (the page's code), `pentago.js` (the rules) and `styles.css`. Open `index.html` straight from disk, or see it live.
 
-Tests: `npm install`, then `npm test`. `tests/pentago.test.js` checks the twists, moves, wins, draws and twists that hand the other player the win, boards set by hand and old saves, checks every move's score against a plain search, takes wins and stops threats found in random games, and plays random games.
+Tests: `npm install`, then `npm test`. `tests/pentago.test.js` checks that the last move is found in random games. It also checks the twists, moves, wins, draws and twists that hand the other player the win, boards set by hand and old saves, checks every move's score against a plain search, takes wins and stops threats found in random games, and plays random games.

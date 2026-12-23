@@ -184,5 +184,31 @@ function randomPositions(count, seed, minPlies, maxPlies) {
   }
   eq("2 moves ahead, MinnieMax beats random play every time (" + games + " games)", lost, 0);
 
+  {
+    /* ---------- the last move, marked on the board ---------- */
+    const G = require("../pentago.js");
+    let wrong = 0, found = 0, all = 0;
+    for (let g = 0; g < 12; g++) {
+      const history = [{ state: G.initialState(), player: 1 }];
+      for (let k = 0; k < 60; k++) {
+        const { state, player } = history[history.length - 1], moves = G.isOver(state) ? [] : G.getMoves(state, player);
+        if (!moves.length) break;
+        const m = moves[Math.floor(Math.random() * moves.length)], next = G.getNextState(state, player, m);
+        history.push(next);
+        const last = G.lastMove(history);
+        all++;
+        const b = m.q < 0 ? m.i : G.twist(".".repeat(m.i) + "x" + ".".repeat(35 - m.i), m.q, m.d).indexOf("x");
+        if (last.at !== b && last.at !== -1) wrong++;
+        if (last.q !== m.q && last.q !== -1) wrong++;
+        if (last.at >= 0) found++;
+      }
+    }
+    eq("the last move is found in random games", wrong, 0);
+    check("nearly always, as two moves seldom make the same board", found > all * 0.8, { found, all });
+    const start = { state: G.initialState(), player: 1 };
+    eq("no last move in a new game", G.lastMove([start]), { at: -1, q: -1 });
+    eq("or when nothing changed", G.lastMove([start, start]), { at: -1, q: -1 });
+  }
+
   done();
 })();

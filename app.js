@@ -10,6 +10,7 @@ const boardEl = document.getElementById("board");
 const twistsEl = document.getElementById("twists");
 const statusEl = document.getElementById("status");
 const hintEl = document.getElementById("hint");
+const undoEl = document.getElementById("undo");
 const turnEl = document.getElementById("switch-turn");
 const editEl = document.getElementById("edit");
 const clearEl = document.getElementById("clear");
@@ -107,6 +108,9 @@ function render(minnie) {
   const best = !minnie.editing && !over ? suggestion(minnie) : null;
   const move = best && best.move;
 
+  // The last move, until the next marble is down.
+  const last = minnie.editing || pending >= 0 ? { at: -1, q: -1 } : P.lastMove(minnie.history);
+
   squares.forEach((el, i) => {
     const marble = i === pending ? s : state.b[i];
     const dot = el.firstChild;
@@ -114,6 +118,7 @@ function render(minnie) {
     dot.className = "ps-dot" + (marble !== "." ? " " + COLOR_CLASS[marble] : ghost ? " ps-dot--ghost " + COLOR_CLASS[s] + " is-suggested" : "");
     dot.classList.toggle("is-won", won.has(i));
     dot.classList.toggle("empty", marble === "." && !ghost);
+    el.classList.toggle("last", i === last.at);
     el.classList.toggle("pending", i === pending);
     el.classList.toggle("dim", over && won.size > 0 && !won.has(i));
     const open = !over && state.b[i] === ".";
@@ -123,10 +128,14 @@ function render(minnie) {
     if (minnie.editing) label += ", tap to change";
     else if (i === pending) label += ", tap to take it back";
     else if (ghost) label += ", best move";
+    else if (i === last.at) label += `, last move${last.q >= 0 ? `, with a twist of the ${P.BLOCK_NAMES[last.q]} block` : ""}`;
     el.setAttribute("aria-label", label);
   });
   const twistBlock = move && move.q >= 0 && (pending < 0 || move.i === pending) ? move.q : -1;
-  blocks.forEach((el, q) => el.classList.toggle("suggested", q === twistBlock));
+  blocks.forEach((el, q) => {
+    el.classList.toggle("last", q === last.q);
+    el.classList.toggle("suggested", q === twistBlock);
+  });
   twistButtons.forEach((el) => {
     const q = Number(el.dataset.q), d = Number(el.dataset.d);
     el.disabled = !!minnie.editing || over || aiTurn || pending < 0;
@@ -142,6 +151,7 @@ function render(minnie) {
   else statusEl.innerHTML = `<span class="ps-dot ${COLOR_CLASS[s]}"></span>${P.NAMES[s]} to move`;
 
   hintEl.textContent = hintText(minnie, player, over, best, !minnie.shouldShowBestMove(), aiTurn);
+  undoEl.disabled = !minnie.canUndo();
   turnEl.textContent = P.NAMES[P.symbolOf(P.other(player))] + "'s turn instead";
   editEl.textContent = minnie.editing ? "Done" : "Edit board";
   editEl.disabled = aiTurn;
@@ -263,6 +273,7 @@ new MinnieMax({
       const el = e.target.closest(".twist");
       if (el && !el.disabled) tapTwist(minnie, el);
     });
+    undoEl.addEventListener("click", () => minnie.undo());
     turnEl.addEventListener("click", () => switchTurn(minnie));
     editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : startEditing(minnie)));
     clearEl.addEventListener("click", () => {

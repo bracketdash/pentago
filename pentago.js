@@ -194,10 +194,35 @@
     return "even";
   }
 
+  /**
+   * Where the last marble ended up and which block was twisted, to mark them on the board. Either is
+   * -1 when there's nothing to show (a new game, an edited board) or no way to tell: now and then
+   * two different moves make the same board.
+   */
+  function lastMove(history) {
+    const [before, now] = history.length > 1 ? history.slice(-2) : [];
+    const none = { at: -1, q: -1 };
+    if (!before) return none;
+    const state = normalize(before.state), { player } = before;
+    const marbles = new Set(), twists = new Set();
+    for (let i = 0; i < SIZE; i++) {
+      if (state.b[i] !== ".") continue;
+      for (let q = -1; q < 4; q++) {
+        for (const d of q < 0 ? [0] : [1, -1]) {
+          const move = { i, q, d };
+          if (!isLegal(state, player, move) || getNextState(state, player, move).state.b !== now.state.b) continue;
+          marbles.add(q < 0 ? i : twist(place(".".repeat(SIZE), i, "x"), q, d).indexOf("x"));
+          twists.add(q);
+        }
+      }
+    }
+    return { at: marbles.size === 1 ? [...marbles][0] : -1, q: twists.size === 1 ? [...twists][0] : -1 };
+  }
+
   const api = {
     N, SIZE, WIN, NAMES, BLOCK_NAMES, LINES, TWIST, initialState, isFull, isOver, blockOf, twist, fivesOf,
     hasFive, makesFive, resultOf, place, getMoves, isLegal, getNextState, playerToMove, stateFor, normalize,
-    promise, getStateScore, outcome, symbolOf, other,
+    promise, getStateScore, outcome, symbolOf, other, lastMove,
   };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Pentago = api;
