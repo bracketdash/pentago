@@ -301,6 +301,7 @@ build();
 new MinnieMax({
   el: document.querySelector(".minniemax"),
   localStorageKey: STORAGE_KEY,
+  forceHighlight: "This helper is for finding good moves. It isn't a replacement for Pentago, so the best move always shows. To play without it, get the real game.",
   initialState: P.initialState(),
   getMoves: ({ state, player }) => P.getMoves(state, player),
   getNextState: ({ state, player, move }) => P.getNextState(state, player, move),
