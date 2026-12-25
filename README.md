@@ -1,4 +1,4 @@
-# Pentago Helper
+# Pentago Trainer
 
 1. Go here: https://bracketdash.github.io/pentago/
 2. Play the game as normal: tap a square for your marble, then one of the arrows under the board to twist that block a quarter turn. The arrows sit in the same corners as the blocks they turn. Tap the marble again to take it back before you twist. Black goes first. The line above the board says whose turn it is, and who won. The last marble played has a small mark, and the block it twisted a yellow edge. The block turns on the board as it's twisted, so you can follow MinnieMax's moves too. The arrow at the top right switches between normal and fast animations. (If your device is set to reduce motion, the board just changes.)
