@@ -15,11 +15,10 @@ const turnEl = document.getElementById("switch-turn");
 const editEl = document.getElementById("edit");
 const clearEl = document.getElementById("clear");
 
+let tools = null;    // the buttons beside the board
 let scores = null;    // every move with its score, best first, for the position shown
 let pending = -1;     // the square a marble has just gone on, waiting for its twist
-let pendingAt = null; // the step it went on in
 let played = null;    // the move just tapped in, for animate()
-let seen = null;      // the last step drawn, so only a new move is animated
 let squares = [];
 let blocks = [];
 let twistButtons = [];
@@ -153,13 +152,7 @@ function render(minnie) {
   else statusEl.innerHTML = `<span class="ps-dot ${COLOR_CLASS[s]}"></span>${P.NAMES[s]} to move`;
 
   hintEl.textContent = hintText(minnie, player, over, best, !minnie.shouldShowBestMove(), aiTurn);
-  undoEl.disabled = !minnie.canUndo();
-  turnEl.textContent = P.NAMES[P.symbolOf(P.other(player))] + "'s turn instead";
-  editEl.textContent = minnie.editing ? "Done" : "Edit board";
-  editEl.disabled = aiTurn;
-  turnEl.disabled = aiTurn;
-  editEl.classList.toggle("ps-btn--primary", !!minnie.editing);
-  clearEl.hidden = !minnie.editing;
+  tools?.show();
   keys.keep();
 }
 
@@ -189,58 +182,41 @@ function hintText(minnie, player, over, best, playing, aiTurn) {
 
 /* ---------- showing a move happen ---------- */
 
-/** How many times normal speed to play: the switch in the header (speed.js, shared by all the apps). */
-const rate = () => window.AnimationSpeed?.rate() ?? 1;
-let moving = []; // the animations running now
+// The board is up to date before anything moves, so motion.stop() just leaves it as it is.
+const motion = Playset.motion();
 
-/** Stop what's playing: the board is up to date already, so it's just drawn as it is. */
-function stopMoving() {
-  moving.forEach((a) => a.cancel());
-  moving = [];
-}
 
 /**
  * Show the last move happening: the marble lands (yours is down already), then the block turns.
  * The board underneath is already up to date, so the block starts a quarter turn back, which looks
  * just like the board before the twist. Only for a new move, not for Undo, editing or a reload.
  */
-function animate(minnie) {
-  const { history } = minnie;
-  const now = history[history.length - 1], before = history[history.length - 2];
-  minnie.minMoveTime = 800 / rate(); // MinnieMax's next move waits for this one to play out
-  if (now === seen) return; // only a setting changed
-  const isNew = !!before && before === seen;
+function animate(minnie, { stepped, before }) {
+  minnie.minMoveTime = 800 / Playset.speed.rate(); // MinnieMax's next move waits for this one to play out
+  if (!stepped) return; // only a setting changed
   const mine = played;
-  seen = now;
   played = null;
-  stopMoving();
-  if (!isNew || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  motion.stop();
+  if (!before || Playset.calm()) return;
+  const now = minnie.getState();
   const move = mine || P.moveBetween(before, now);
   if (!move) return; // the board was edited, or the turn handed over
-  const run = (el, frames, options) => {
-    const a = el.animate(frames, options);
-    a.playbackRate = rate();
-    moving.push(a);
-  };
   const LAND = mine ? 0 : 260, TURN = 480;
   if (!mine) {
     // Where the marble is now: the twist may have carried it along.
     const at = move.q < 0 ? move.i : P.TWIST[move.q][move.d].indexOf(move.i);
-    run(squares[at].firstChild, [{ transform: "scale(1.5)", opacity: 0 }, { transform: "none" }], { duration: LAND - 60, easing: "ease-in" });
+    motion.run(squares[at].firstChild, [{ transform: "scale(1.5)", opacity: 0 }, { transform: "none" }], { duration: LAND - 60, easing: "ease-in" });
   }
   if (move.q < 0) return; // a marble that wins on its own: no twist
   const turn = (deg, scale) => ({ transform: `rotate(${deg * move.d}deg) scale(${scale})`, zIndex: 1 });
   // A little smaller halfway, so the corners clear the blocks beside it.
-  run(blocks[move.q], [turn(-90, 1), turn(-45, 0.9), turn(0, 1)], { delay: LAND, duration: TURN, easing: "ease-in-out", fill: "backwards" });
+  motion.run(blocks[move.q], [turn(-90, 1), turn(-45, 0.9), turn(0, 1)], { delay: LAND, duration: TURN, easing: "ease-in-out", fill: "backwards" });
 }
 
 /* ---------- thinking ---------- */
 
 function think(minnie) {
-  scores = null;
-  render(minnie);
-  minnie.getSuggestions().then((moves) => {
-    if (!moves) return; // nothing to show, or the board has changed since
+  minnie.suggest((moves) => { // at once with none, then again with some to show
     scores = moves;
     render(minnie);
   });
@@ -270,7 +246,6 @@ function tapSquare(minnie, i) {
     // A marble that makes five wins at once, with no twist.
     if (P.makesFive(P.place(state.b, i, P.symbolOf(player)), i)) return play(minnie, { i, q: -1, d: 0 });
     pending = i;
-    pendingAt = minnie.getState();
   } else return;
   render(minnie);
 }
@@ -309,12 +284,12 @@ new MinnieMax({
   isGameOver: ({ state }) => P.isOver(state),
   getStateKey: ({ state, player }) => state.b + player,
   isValidState: ({ state }) => !!state && P.normalize(state).b === state.b,
-  onChange: ({ minnie }) => {
+  onChange: ({ minnie, ...change }) => {
     // A new step (a move, Undo, New Game) takes back a marble waiting for its twist. Ticking
     // Highlight best move or changing a row keeps it, unless MinnieMax now plays this side.
-    if (minnie.getState() !== pendingAt || minnie.isAiTurn()) pending = -1;
+    if (change.stepped || minnie.isAiTurn()) pending = -1;
     think(minnie);
-    animate(minnie);
+    animate(minnie, change);
   },
   onReady: ({ minnie }) => {
     boardEl.addEventListener("click", (e) => {
@@ -325,14 +300,15 @@ new MinnieMax({
       const el = e.target.closest(".twist");
       if (el && !el.disabled) tapTwist(minnie, el);
     });
-    undoEl.addEventListener("click", () => minnie.undo());
-    turnEl.addEventListener("click", () => switchTurn(minnie));
-    editEl.addEventListener("click", stopMoving);
-    editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : startEditing(minnie)));
-    clearEl.addEventListener("click", () => {
-      if (!minnie.editing) return;
-      minnie.editing.state.b = P.initialState().b;
-      render(minnie);
+    editEl.addEventListener("click", motion.stop);
+    tools = MinnieMax.bindTools(minnie, {
+      undo: undoEl, turn: turnEl, edit: editEl, clear: clearEl,
+      turnText: (player) => P.NAMES[P.symbolOf(player)] + "'s turn instead",
+      onTurn: () => switchTurn(minnie),
+      onEdit: () => startEditing(minnie),
+      onDone: () => stopEditing(minnie),
+      onClear: () => { minnie.editing.state.b = P.initialState().b; },
+      onDraft: () => render(minnie),
     });
     window.PentagoApp = {
       minnie, play,
